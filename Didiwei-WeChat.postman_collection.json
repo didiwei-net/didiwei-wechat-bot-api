@@ -1,0 +1,1088 @@
+{
+  "info": {
+    "name": "WeChat API by Didiwei · 微信自动化",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "## WeChat HTTP API · 20 operations\n\nCheck WeChat connectivity, send a message, verify its job, read the inbox and manage forwarding. Maintained by Didiwei. This is a third-party integration. The collection is free. Live calls need an online Windows client, a signed-in WeChat account and API access enabled by Didiwei.\n\n1. Fork to a **private workspace**. In a private environment, set a **local, unshared** secret named `apiToken` to the token only, without Bearer. Never publish an environment, private responses, chat IDs or credentials.\n2. Run **Check WeChat status**. Copy data.id into local `robotId`. Check online, state.connected, state.loggedIn and config.remoteSend.\n3. For a deliberate test set `receiver` to `filehelper`, choose a fresh `requestId`, and read the specific operation’s confirmation instructions. Clear `confirmAction` after use. Never bulk-run with live data. Use current Postman with pm.execution.skipRequest support.\n\n先复制到私有工作区，令牌只填本地环境变量。先查状态，再按需单独确认写操作。一次发送对应一个请求编号，重试复用同一编号。若结果为 pending 或 unknown，先查单，不要直接重发。只处理获得授权的对话和附件。\n\n[接口文档 / API reference](https://didiwei.net/docs?ddw=P7KJoR03voFH) · [Source examples](https://github.com/didiwei-net/didiwei-wechat-bot-api)"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{apiToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "robotId",
+      "type": "string",
+      "value": "",
+      "description": "GET /api/status → data.id"
+    },
+    {
+      "key": "receiver",
+      "type": "string",
+      "value": "filehelper",
+      "description": "filehelper"
+    },
+    {
+      "key": "jobId",
+      "type": "string",
+      "value": "",
+      "description": "Send → data.id"
+    },
+    {
+      "key": "requestId",
+      "type": "string",
+      "value": "",
+      "description": "Unique ID. Reuse for retries only"
+    },
+    {
+      "key": "ruleId",
+      "type": "string",
+      "value": "",
+      "description": "GET /api/rules → rule ID"
+    },
+    {
+      "key": "sourceId",
+      "type": "string",
+      "value": "",
+      "description": "A contact or enabled group"
+    },
+    {
+      "key": "targetId",
+      "type": "string",
+      "value": "",
+      "description": "Another authorized contact or group"
+    },
+    {
+      "key": "ref",
+      "type": "string",
+      "value": "",
+      "description": "attachment.ref"
+    },
+    {
+      "key": "transfer",
+      "type": "string",
+      "value": "",
+      "description": "GET attachment/status → transfer"
+    },
+    {
+      "key": "uploadUrl",
+      "type": "string",
+      "value": "",
+      "description": "Your own HTTPS PUT destination"
+    }
+  ],
+  "item": [
+    {
+      "name": "01 · 连接与联系人 / Connection",
+      "item": [
+        {
+          "name": "Check WeChat status · 查询当前微信状态",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "https://api.didiwei.net/api/status",
+              "protocol": "https",
+              "host": [
+                "api",
+                "didiwei",
+                "net"
+              ],
+              "path": [
+                "api",
+                "status"
+              ],
+              "query": []
+            },
+            "header": [],
+            "description": "Check WeChat status\n\n查询令牌对应设备的在线状态、微信连接状态和登录状态。无需填写设备编号。"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"apiToken\"];",
+                  "const missing = required.filter(name => !String(pm.variables.get(name) || \"\").trim());",
+                  "if (missing.length) { console.warn(\"Missing local values:\", missing.join(\", \")); pm.execution.skipRequest(); }"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "List contacts · 查询当前微信通讯录",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "https://api.didiwei.net/api/contacts",
+              "protocol": "https",
+              "host": [
+                "api",
+                "didiwei",
+                "net"
+              ],
+              "path": [
+                "api",
+                "contacts"
+              ],
+              "query": []
+            },
+            "header": [],
+            "description": "List contacts\n\n返回当前微信的好友和群聊。从 data.items 读取联系人，wxid 以 @chatroom 结尾的条目是群聊。无需填写设备编号。"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"apiToken\"];",
+                  "const missing = required.filter(name => !String(pm.variables.get(name) || \"\").trim());",
+                  "if (missing.length) { console.warn(\"Missing local values:\", missing.join(\", \")); pm.execution.skipRequest(); }"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "List connected clients · 查询微信列表",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "https://api.didiwei.net/api/robots",
+              "protocol": "https",
+              "host": [
+                "api",
+                "didiwei",
+                "net"
+              ],
+              "path": [
+                "api",
+                "robots"
+              ],
+              "query": []
+            },
+            "header": [],
+            "description": "List connected clients\n\n查询微信列表"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"apiToken\"];",
+                  "const missing = required.filter(name => !String(pm.variables.get(name) || \"\").trim());",
+                  "if (missing.length) { console.warn(\"Missing local values:\", missing.join(\", \")); pm.execution.skipRequest(); }"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "List message types · 查询消息类型",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "https://api.didiwei.net/api/message-types",
+              "protocol": "https",
+              "host": [
+                "api",
+                "didiwei",
+                "net"
+              ],
+              "path": [
+                "api",
+                "message-types"
+              ],
+              "query": [
+                {
+                  "key": "robotId",
+                  "value": "{{robotId}}",
+                  "disabled": true,
+                  "description": "可省略；填写时必须是当前令牌的设备编号"
+                }
+              ]
+            },
+            "header": [],
+            "description": "List message types\n\n查询消息类型"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"apiToken\"];",
+                  "const missing = required.filter(name => !String(pm.variables.get(name) || \"\").trim());",
+                  "if (missing.length) { console.warn(\"Missing local values:\", missing.join(\", \")); pm.execution.skipRequest(); }"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Check enabled group quota · 查询已启用群与名额",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "https://api.didiwei.net/api/robots/{{robotId}}/groups",
+              "protocol": "https",
+              "host": [
+                "api",
+                "didiwei",
+                "net"
+              ],
+              "path": [
+                "api",
+                "robots",
+                "{{robotId}}",
+                "groups"
+              ],
+              "query": []
+            },
+            "header": [],
+            "description": "Check enabled group quota\n\n返回当前滴滴码的群启用状态和名额。启用或停用群必须在客户端群聊列表操作，公共 API 无权更改。"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"apiToken\",\"robotId\"];",
+                  "const missing = required.filter(name => !String(pm.variables.get(name) || \"\").trim());",
+                  "if (missing.length) { console.warn(\"Missing local values:\", missing.join(\", \")); pm.execution.skipRequest(); }"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Sync contacts · 同步通讯录",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "https://api.didiwei.net/api/robots/{{robotId}}/sync",
+              "protocol": "https",
+              "host": [
+                "api",
+                "didiwei",
+                "net"
+              ],
+              "path": [
+                "api",
+                "robots",
+                "{{robotId}}",
+                "sync"
+              ],
+              "query": []
+            },
+            "header": [],
+            "description": "Sync contacts\n\n要求电脑在线且微信已登录。同步操作的完成结果仍返回发送记录结构。\n\n**Live change / 会修改数据或发起任务** — Inspect the body. To run only this operation set the local environment variable `confirmAction` to `POST /api/robots/{id}/sync`. Clear it immediately afterwards. 请逐项核对，操作完成后清空确认值。"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"apiToken\",\"robotId\"];",
+                  "const missing = required.filter(name => !String(pm.variables.get(name) || \"\").trim());",
+                  "if (missing.length) { console.warn(\"Missing local values:\", missing.join(\", \")); pm.execution.skipRequest(); }",
+                  "if (pm.environment.get(\"confirmAction\") !== \"POST /api/robots/{id}/sync\") { console.warn(\"Skipped live operation. See request description.\"); pm.execution.skipRequest(); }"
+                ]
+              }
+            }
+          ],
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "02 · 发送与查单 / Delivery",
+      "item": [
+        {
+          "name": "Send text to File Transfer · 发送消息",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "https://api.didiwei.net/api/messages/send",
+              "protocol": "https",
+              "host": [
+                "api",
+                "didiwei",
+                "net"
+              ],
+              "path": [
+                "api",
+                "messages",
+                "send"
+              ],
+              "query": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Send text to File Transfer\n\n文字消息只需 receiver 和 message。type 默认 text；robotId 默认当前设备，无需先查询微信列表。requestId 可省略，但需要重试时应保留同一编号。图片、文件、卡片、原消息转发和拍一拍也使用此入口。向群发送前须在客户端启用目标群，所有授权与群配额仍由服务端校验。\n\n**Live change / 会修改数据或发起任务** — Inspect the body. To run only this operation set the local environment variable `confirmAction` to `POST /api/messages/send`. Clear it immediately afterwards. 请逐项核对，操作完成后清空确认值。\n\nUse a new requestId for each new send, and the same ID when retrying it. Save data.id for GET /api/jobs/{id}. Only delivered confirms delivery. 默认发给文件传输助手。",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"receiver\": \"{{receiver}}\",\n  \"message\": \"滴滴微 · Hello from Postman\",\n  \"requestId\": \"{{requestId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"apiToken\",\"receiver\",\"requestId\"];",
+                  "const missing = required.filter(name => !String(pm.variables.get(name) || \"\").trim());",
+                  "if (missing.length) { console.warn(\"Missing local values:\", missing.join(\", \")); pm.execution.skipRequest(); }",
+                  "if (pm.environment.get(\"confirmAction\") !== \"POST /api/messages/send\") { console.warn(\"Skipped live operation. See request description.\"); pm.execution.skipRequest(); }"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Find a send by request ID · 查询当前机器人最近 50 条执行记录",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "https://api.didiwei.net/api/jobs?robotId={{robotId}}",
+              "protocol": "https",
+              "host": [
+                "api",
+                "didiwei",
+                "net"
+              ],
+              "path": [
+                "api",
+                "jobs"
+              ],
+              "query": [
+                {
+                  "key": "robotId",
+                  "value": "{{robotId}}",
+                  "disabled": false,
+                  "description": "robotId"
+                },
+                {
+                  "key": "requestId",
+                  "value": "{{requestId}}",
+                  "disabled": true,
+                  "description": "原发送请求编号，限定当前设备；返回零或一项，不会触发重发。"
+                }
+              ]
+            },
+            "header": [],
+            "description": "Find a send by request ID\n\n查询当前机器人最近 50 条执行记录"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"apiToken\",\"robotId\"];",
+                  "const missing = required.filter(name => !String(pm.variables.get(name) || \"\").trim());",
+                  "if (missing.length) { console.warn(\"Missing local values:\", missing.join(\", \")); pm.execution.skipRequest(); }"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Read one job · 按请求编号查询执行结果",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "https://api.didiwei.net/api/jobs/{{jobId}}",
+              "protocol": "https",
+              "host": [
+                "api",
+                "didiwei",
+                "net"
+              ],
+              "path": [
+                "api",
+                "jobs",
+                "{{jobId}}"
+              ],
+              "query": []
+            },
+            "header": [],
+            "description": "Read one job\n\n按请求编号查询执行结果"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"apiToken\",\"jobId\"];",
+                  "const missing = required.filter(name => !String(pm.variables.get(name) || \"\").trim());",
+                  "if (missing.length) { console.warn(\"Missing local values:\", missing.join(\", \")); pm.execution.skipRequest(); }"
+                ]
+              }
+            }
+          ],
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "03 · 收件与历史 / Inbox",
+      "item": [
+        {
+          "name": "Poll the inbox · 读取当前微信短期收件缓存",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "https://api.didiwei.net/api/messages?limit=20",
+              "protocol": "https",
+              "host": [
+                "api",
+                "didiwei",
+                "net"
+              ],
+              "path": [
+                "api",
+                "messages"
+              ],
+              "query": [
+                {
+                  "key": "after",
+                  "value": "{{after}}",
+                  "disabled": true,
+                  "description": "上次返回的游标；绑定当前设备、授权、微信账号和缓存实例。"
+                },
+                {
+                  "key": "limit",
+                  "value": "20",
+                  "disabled": false,
+                  "description": "limit"
+                },
+                {
+                  "key": "topic",
+                  "value": "{{topic}}",
+                  "disabled": true,
+                  "description": "可选好友 wxid 或群 roomId。"
+                }
+              ]
+            },
+            "header": [],
+            "description": "Poll the inbox\n\n仅包含当前激活设备与当前微信账号的他人消息；需 API 权限，客户端开启消息接收才缓存。最长一小时、100 条、2 MiB，每个服务总缓存最多 16 MiB。退出微信、切换账号、服务重启清空；离线断联期间不会补取历史。首次不传 after 返回最近 limit 条，续读传上次 cursor。gap=true 表示过期或容量淘汰，409 表示缓存重建，不得声称完整历史。"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"apiToken\"];",
+                  "const missing = required.filter(name => !String(pm.variables.get(name) || \"\").trim());",
+                  "if (missing.length) { console.warn(\"Missing local values:\", missing.join(\", \")); pm.execution.skipRequest(); }"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Search local history · 查询本机历史消息",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "https://api.didiwei.net/api/messages/history?limit=20",
+              "protocol": "https",
+              "host": [
+                "api",
+                "didiwei",
+                "net"
+              ],
+              "path": [
+                "api",
+                "messages",
+                "history"
+              ],
+              "query": [
+                {
+                  "key": "topic",
+                  "value": "{{topic}}",
+                  "disabled": true,
+                  "description": "好友 wxid 或群编号；省略则查所有本机会话。"
+                },
+                {
+                  "key": "start",
+                  "value": "0",
+                  "disabled": true,
+                  "description": "起始 Unix 秒，包含端点；0 表示不限制。"
+                },
+                {
+                  "key": "end",
+                  "value": "0",
+                  "disabled": true,
+                  "description": "结束 Unix 秒，包含端点；0 表示不限制。"
+                },
+                {
+                  "key": "kind",
+                  "value": "all",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "keyword",
+                  "value": "{{keyword}}",
+                  "disabled": true,
+                  "description": "仅匹配微信未压缩文本字段，不搜索附件正文。"
+                },
+                {
+                  "key": "limit",
+                  "value": "20",
+                  "disabled": false,
+                  "description": ""
+                },
+                {
+                  "key": "before",
+                  "value": "{{before}}",
+                  "disabled": true,
+                  "description": "上一页 cursor；翻页时保留会话、时间、类型和关键词条件。"
+                },
+                {
+                  "key": "robotId",
+                  "value": "{{robotId}}",
+                  "disabled": true,
+                  "description": "设备令牌可省略；显式指定仍必须是令牌绑定的当前设备。"
+                }
+              ]
+            },
+            "header": [],
+            "description": "Search local history\n\n按时间从新到旧跨分库翻页，包含自己发送的消息。每分钟最多 30 次，单页预算 2 MiB，可能提前翻页。仅查询当前微信电脑保留的数据，不受一小时收件缓存限制。"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"apiToken\"];",
+                  "const missing = required.filter(name => !String(pm.variables.get(name) || \"\").trim());",
+                  "if (missing.length) { console.warn(\"Missing local values:\", missing.join(\", \")); pm.execution.skipRequest(); }"
+                ]
+              }
+            }
+          ],
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "04 · 附件 / Attachments",
+      "item": [
+        {
+          "name": "Check attachment availability · 获取附件状态与读取凭证",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "https://api.didiwei.net/api/messages/attachment/status?ref={{ref}}",
+              "protocol": "https",
+              "host": [
+                "api",
+                "didiwei",
+                "net"
+              ],
+              "path": [
+                "api",
+                "messages",
+                "attachment",
+                "status"
+              ],
+              "query": [
+                {
+                  "key": "ref",
+                  "value": "{{ref}}",
+                  "disabled": false,
+                  "description": "历史返回的 attachment.ref，加密引用一小时内有效；换号或驱动重连后失效。"
+                },
+                {
+                  "key": "variant",
+                  "value": "original",
+                  "disabled": true,
+                  "description": "默认原图/原文件，不会自动以缩略图替代。"
+                },
+                {
+                  "key": "robotId",
+                  "value": "{{robotId}}",
+                  "disabled": true,
+                  "description": "设备令牌可省略；显式指定仍必须是令牌绑定的当前设备。"
+                }
+              ]
+            },
+            "header": [],
+            "description": "Check attachment availability\n\n本机完整原件优先；缺失时提交一次微信下载并返回 pending，建议按 retryAfterMs 查询，最多观察 60 秒。恢复原件不覆盖损坏的文件。过期、删除或无法恢复时返回 unavailable。状态查询每分钟最多 120 次。"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"apiToken\",\"ref\"];",
+                  "const missing = required.filter(name => !String(pm.variables.get(name) || \"\").trim());",
+                  "if (missing.length) { console.warn(\"Missing local values:\", missing.join(\", \")); pm.execution.skipRequest(); }"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Download an attachment · 直接下载历史图片或文件",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "https://api.didiwei.net/api/messages/attachment?ref={{ref}}",
+              "protocol": "https",
+              "host": [
+                "api",
+                "didiwei",
+                "net"
+              ],
+              "path": [
+                "api",
+                "messages",
+                "attachment"
+              ],
+              "query": [
+                {
+                  "key": "ref",
+                  "value": "{{ref}}",
+                  "disabled": false,
+                  "description": "历史返回的 attachment.ref，加密引用一小时内有效；换号或驱动重连后失效。"
+                },
+                {
+                  "key": "variant",
+                  "value": "original",
+                  "disabled": true,
+                  "description": "默认原图/原文件，不会自动以缩略图替代。"
+                },
+                {
+                  "key": "robotId",
+                  "value": "{{robotId}}",
+                  "disabled": true,
+                  "description": "设备令牌可省略；显式指定仍必须是令牌绑定的当前设备。"
+                }
+              ]
+            },
+            "header": [],
+            "description": "Download an attachment\n\nready 时返回二进制；pending 时返回 HTTP 202 JSON；unavailable 时返回 HTTP 410 JSON。权限在每块前复核，失败将中断下载，不能将截断文件视为完成。不支持 Range，请重新获取完整文件。"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"apiToken\",\"ref\"];",
+                  "const missing = required.filter(name => !String(pm.variables.get(name) || \"\").trim());",
+                  "if (missing.length) { console.warn(\"Missing local values:\", missing.join(\", \")); pm.execution.skipRequest(); }"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Read a file chunk · 顺序读取附件分块",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "https://api.didiwei.net/api/messages/attachment/chunk?transfer={{transfer}}&offset=0",
+              "protocol": "https",
+              "host": [
+                "api",
+                "didiwei",
+                "net"
+              ],
+              "path": [
+                "api",
+                "messages",
+                "attachment",
+                "chunk"
+              ],
+              "query": [
+                {
+                  "key": "transfer",
+                  "value": "{{transfer}}",
+                  "disabled": false,
+                  "description": "状态接口返回的当前账号读取凭证；空闲两分钟失效。"
+                },
+                {
+                  "key": "offset",
+                  "value": "0",
+                  "disabled": false,
+                  "description": "首块为 0，之后使用上一块 nextOffset；仅允许重读上一完整块。"
+                },
+                {
+                  "key": "robotId",
+                  "value": "{{robotId}}",
+                  "disabled": true,
+                  "description": "设备令牌可省略；显式指定仍必须是令牌绑定的当前设备。"
+                }
+              ]
+            },
+            "header": [],
+            "description": "Read a file chunk\n\n供调用方逐块保存：按 offset 顺序读取，校验完整 SHA-256 后原子保存；若元数据含原始 MD5，客户端还会在最后一块返回前校验。每设备最多 16 个打开的读取，已完成的旧读取会优先回收。"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"apiToken\",\"transfer\"];",
+                  "const missing = required.filter(name => !String(pm.variables.get(name) || \"\").trim());",
+                  "if (missing.length) { console.warn(\"Missing local values:\", missing.join(\", \")); pm.execution.skipRequest(); }"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Upload to your HTTPS endpoint · 客户端点对点直传附件到用户公网接口",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "https://api.didiwei.net/api/messages/attachment/push",
+              "protocol": "https",
+              "host": [
+                "api",
+                "didiwei",
+                "net"
+              ],
+              "path": [
+                "api",
+                "messages",
+                "attachment",
+                "push"
+              ],
+              "query": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Upload to your HTTPS endpoint\n\n服务端仅做信令中介，不中转任何文件字节。微信电脑上的滴滴微客户端按 ref 定位并实时解密本地图片/文件/视频（上限 200 MiB），通过原生 HTTPS PUT（二进制流，直接兼容 OSS/COS/S3 预签名链接）或 POST（multipart/form-data）直接流式上传到用户指定的公网 uploadUrl。支持来自实时 Webhook、GET /api/messages 或 GET /api/messages/history 的附件 ref。需要声明 attachmentPush.v1 的新版桌面客户端，每设备每分钟最多 30 次。\n\n**Live change / 会修改数据或发起任务** — Inspect the body. To run only this operation set the local environment variable `confirmAction` to `POST /api/messages/attachment/push`. Clear it immediately afterwards. 请逐项核对，操作完成后清空确认值。\n\nUse an endpoint you control. Do not save a signed URL to a public environment.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ref\": \"{{ref}}\",\n  \"uploadUrl\": \"{{uploadUrl}}\",\n  \"method\": \"PUT\",\n  \"variant\": \"original\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"apiToken\",\"ref\",\"uploadUrl\"];",
+                  "const missing = required.filter(name => !String(pm.variables.get(name) || \"\").trim());",
+                  "if (missing.length) { console.warn(\"Missing local values:\", missing.join(\", \")); pm.execution.skipRequest(); }",
+                  "if (pm.environment.get(\"confirmAction\") !== \"POST /api/messages/attachment/push\") { console.warn(\"Skipped live operation. See request description.\"); pm.execution.skipRequest(); }",
+                  "if (!String(pm.variables.get(\"uploadUrl\")).startsWith(\"https://\")) pm.execution.skipRequest();"
+                ]
+              }
+            }
+          ],
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "05 · 配置与转发 / Settings",
+      "item": [
+        {
+          "name": "List forwarding rules · 查询转发规则",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "https://api.didiwei.net/api/rules?robotId={{robotId}}",
+              "protocol": "https",
+              "host": [
+                "api",
+                "didiwei",
+                "net"
+              ],
+              "path": [
+                "api",
+                "rules"
+              ],
+              "query": [
+                {
+                  "key": "robotId",
+                  "value": "{{robotId}}",
+                  "disabled": false,
+                  "description": "robotId"
+                }
+              ]
+            },
+            "header": [],
+            "description": "List forwarding rules\n\n查询转发规则"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"apiToken\",\"robotId\"];",
+                  "const missing = required.filter(name => !String(pm.variables.get(name) || \"\").trim());",
+                  "if (missing.length) { console.warn(\"Missing local values:\", missing.join(\", \")); pm.execution.skipRequest(); }"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Create a disabled rule · 新增转发规则",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "https://api.didiwei.net/api/rules",
+              "protocol": "https",
+              "host": [
+                "api",
+                "didiwei",
+                "net"
+              ],
+              "path": [
+                "api",
+                "rules"
+              ],
+              "query": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Create a disabled rule\n\n新增转发规则\n\n**Live change / 会修改数据或发起任务** — Inspect the body. To run only this operation set the local environment variable `confirmAction` to `POST /api/rules`. Clear it immediately afterwards. 请逐项核对，操作完成后清空确认值。",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"robotId\": \"{{robotId}}\",\n  \"name\": \"通知筛选 / Alerts\",\n  \"sources\": [\n    \"{{sourceId}}\"\n  ],\n  \"targets\": [\n    \"{{targetId}}\"\n  ],\n  \"types\": [\n    1\n  ],\n  \"mode\": \"text\",\n  \"keywordMode\": \"contains\",\n  \"keyword\": \"[ALERT]\",\n  \"prefix\": \"[Ops] \",\n  \"enabled\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"apiToken\",\"robotId\",\"sourceId\",\"targetId\"];",
+                  "const missing = required.filter(name => !String(pm.variables.get(name) || \"\").trim());",
+                  "if (missing.length) { console.warn(\"Missing local values:\", missing.join(\", \")); pm.execution.skipRequest(); }",
+                  "if (pm.environment.get(\"confirmAction\") !== \"POST /api/rules\") { console.warn(\"Skipped live operation. See request description.\"); pm.execution.skipRequest(); }"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Update client settings · 设置远程发送、自动转发与消息接收",
+          "request": {
+            "method": "PATCH",
+            "url": {
+              "raw": "https://api.didiwei.net/api/robots/{{robotId}}/config",
+              "protocol": "https",
+              "host": [
+                "api",
+                "didiwei",
+                "net"
+              ],
+              "path": [
+                "api",
+                "robots",
+                "{{robotId}}",
+                "config"
+              ],
+              "query": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Update client settings\n\n设置远程发送、自动转发与消息接收\n\n**Live change / 会修改数据或发起任务** — Inspect the body. To run only this operation set the local environment variable `confirmAction` to `PATCH /api/robots/{id}/config`. Clear it immediately afterwards. 请逐项核对，操作完成后清空确认值。\n\nThe sample enables remote sending. Review permissions first.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"remoteSend\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"apiToken\",\"robotId\"];",
+                  "const missing = required.filter(name => !String(pm.variables.get(name) || \"\").trim());",
+                  "if (missing.length) { console.warn(\"Missing local values:\", missing.join(\", \")); pm.execution.skipRequest(); }",
+                  "if (pm.environment.get(\"confirmAction\") !== \"PATCH /api/robots/{id}/config\") { console.warn(\"Skipped live operation. See request description.\"); pm.execution.skipRequest(); }"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Replace a rule · 修改转发规则",
+          "request": {
+            "method": "PATCH",
+            "url": {
+              "raw": "https://api.didiwei.net/api/rules/{{ruleId}}",
+              "protocol": "https",
+              "host": [
+                "api",
+                "didiwei",
+                "net"
+              ],
+              "path": [
+                "api",
+                "rules",
+                "{{ruleId}}"
+              ],
+              "query": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Replace a rule\n\n提交完整规则字段。不能修改其他微信的规则；开启规则时，来源与目标不能形成循环。mode=text 只接受 types=[1]。\n\n**Live change / 会修改数据或发起任务** — Inspect the body. To run only this operation set the local environment variable `confirmAction` to `PATCH /api/rules/{id}`. Clear it immediately afterwards. 请逐项核对，操作完成后清空确认值。\n\nThis replaces rule contents and disables the rule. Use a disposable rule.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"robotId\": \"{{robotId}}\",\n  \"name\": \"通知筛选 / Alerts\",\n  \"sources\": [\n    \"{{sourceId}}\"\n  ],\n  \"targets\": [\n    \"{{targetId}}\"\n  ],\n  \"types\": [\n    1\n  ],\n  \"mode\": \"text\",\n  \"keywordMode\": \"contains\",\n  \"keyword\": \"[ALERT]\",\n  \"prefix\": \"[Ops] \",\n  \"enabled\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"apiToken\",\"ruleId\",\"robotId\",\"sourceId\",\"targetId\"];",
+                  "const missing = required.filter(name => !String(pm.variables.get(name) || \"\").trim());",
+                  "if (missing.length) { console.warn(\"Missing local values:\", missing.join(\", \")); pm.execution.skipRequest(); }",
+                  "if (pm.environment.get(\"confirmAction\") !== \"PATCH /api/rules/{id}\") { console.warn(\"Skipped live operation. See request description.\"); pm.execution.skipRequest(); }"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Delete one rule · 删除转发规则",
+          "request": {
+            "method": "DELETE",
+            "url": {
+              "raw": "https://api.didiwei.net/api/rules/{{ruleId}}",
+              "protocol": "https",
+              "host": [
+                "api",
+                "didiwei",
+                "net"
+              ],
+              "path": [
+                "api",
+                "rules",
+                "{{ruleId}}"
+              ],
+              "query": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Delete one rule\n\n删除转发规则\n\n**Live change / 会修改数据或发起任务** — Inspect the body. To run only this operation set the local environment variable `confirmAction` to `DELETE /api/rules/{id}`. Clear it immediately afterwards. 请逐项核对，操作完成后清空确认值。",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"robotId\": \"{{robotId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"apiToken\",\"ruleId\",\"robotId\"];",
+                  "const missing = required.filter(name => !String(pm.variables.get(name) || \"\").trim());",
+                  "if (missing.length) { console.warn(\"Missing local values:\", missing.join(\", \")); pm.execution.skipRequest(); }",
+                  "if (pm.environment.get(\"confirmAction\") !== \"DELETE /api/rules/{id}\") { console.warn(\"Skipped live operation. See request description.\"); pm.execution.skipRequest(); }"
+                ]
+              }
+            }
+          ],
+          "response": []
+        }
+      ]
+    }
+  ]
+}

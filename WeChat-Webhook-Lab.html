@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>微信 Webhook 调试台 · WeChat Webhook Lab | Didiwei</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#242320;background:#f6f5f1;font:15px/1.6 system-ui,"PingFang SC",sans-serif}main{max-width:1120px;margin:auto;padding:36px 22px}nav,header,footer,.bar{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+nav{font-weight:670;margin-bottom:54px}nav b{letter-spacing:.05em}nav b:before{content:"";display:inline-block;width:13px;height:13px;margin-right:10px;background:#ca4a0b;border-radius:45% 45% 45% 12%;transform:rotate(-12deg)}
+a{color:#a23d0d;text-decoration-thickness:1px;text-underline-offset:4px}header{margin-bottom:24px}h1{margin:0 0 10px;font-size:clamp(28px,4vw,42px);letter-spacing:-1px;line-height:1.18}h2{font-size:17px;margin:0}p{margin:0;color:#625f58}section{display:grid;grid-template-columns:1fr 1fr;gap:16px}article{border:1px solid #e3dfd9;background:white;border-radius:18px;padding:22px;min-width:0}
+textarea,input,select,button{color:inherit;border:1px solid #ddd9d2;border-radius:8px;padding:9px;font:inherit;background:#fff}textarea,pre,code{font:14px/1.7 ui-monospace,Menlo,Consolas,monospace}textarea{resize:vertical;display:block;width:100%;min-height:296px;padding:14px;margin:17px 0;background:#faf9f7}pre{overflow-wrap:anywhere;white-space:pre-wrap;background:#242722;color:#f4f1e9;padding:16px;border-radius:10px;margin-bottom:0;min-height:118px}button,select{cursor:pointer;font-size:14px}button:hover{background:#f7f4ef}input{width:100%;margin-top:6px}label{display:block}output{display:block;margin:18px 0;border-radius:10px;padding:16px;color:#15614b;background:#eaf7ed;font-weight:600}output[data-state="stop"]{color:#984307;background:#fff1e6}dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 22px;margin:0 0 24px}dt{color:#706960}dd{margin:0;overflow-wrap:anywhere}footer{font-size:14px;padding-top:24px}small{color:#716e65}#reset{color:#9e3710} @media(max-width:760px){section{grid-template-columns:1fr}main{padding:22px 15px}nav{margin-bottom:28px}article{padding:16px}}
+</style>
+<main>
+<nav><b>DIDIWEI / DEVELOPER TOOLS</b><button id="lang">English</button></nav>
+<header><div><h1 id="title"></h1><p id="sub"></p></div><button id="reset"></button></header>
+<section>
+<article><div class="bar"><h2 id="payload"></h2><select id="sample" aria-label="Examples"></select></div>
+<textarea id="input" spellcheck="false" autocomplete="off" aria-label="JSON"></textarea>
+<label><span id="kw"></span><input id="keys" spellcheck="false" value="urgent,订单异常"></label></article>
+<article><h2 id="out"></h2><output id="result" aria-live="polite"></output><dl id="summary"></dl>
+<div class="bar"><h2 id="code"></h2><button id="copy"></button></div><pre id="preview"></pre></article>
+</section>
+<footer><p id="privacy"></p><a id="link" href="https://didiwei.net/docs?ddw=s1PMhzhBz7kZ" target="_blank" rel="noopener noreferrer"></a></footer>
+</main>
+<script>
+const el=id=>document.getElementById(id);
+const samples=[
+ {id:'1000000000000000001',type:1,content:'Urgent · 订单异常',roomid:'demo@chatroom',is_self:false,is_group:true},
+ {id:'1000000000000000002',is_test:true,content:'Webhook test',type:1,is_group:false,is_self:false,roomid:''},
+ {id:'1000000000000000003',type:3,is_self:false,is_group:true,content:'',roomid:'demo@chatroom'}
+];
+let en=navigator.language.slice(0,2)!=='zh';
+const t=(zh,english)=>en?english:zh;
+function show(){
+ const choose=el('sample').selectedIndex;
+ const labels={title:t('微信 Webhook 调试台','WeChat Webhook Lab'),lang:t('English','简体中文'),sub:t('粘贴回调 JSON，查看群消息是否命中关键词。','Paste a callback to check group keyword routing.'),payload:t('回调内容','Callback JSON'),reset:t('清空内容','Clear data'),kw:t('关键词，用逗号分隔','Keywords, separated by commas'),out:t('筛选结果','Routing result'),code:t('脱敏通知预览','Redacted notification'),copy:t('复制 JSON','Copy JSON'),privacy:t('仅在本页处理，不上传、不保存、不发消息。请使用脱敏数据。','Local only. No uploads, storage or messages. Use redacted data.'),link:t('查看接口文档 ↗','API documentation ↗')};
+ for(const [k,v] of Object.entries(labels))el(k).textContent=v;
+ el('sample').replaceChildren(...[t('文字示例','Group text'),t('测试回调','Test event'),t('图片示例','Image')].map(name=>new Option(name)));
+ el('sample').selectedIndex=choose;
+ document.documentElement.lang=en?'en':'zh-CN'; render();
+}
+function render(){
+ const stop=message=>{el('result').textContent=message;el('result').dataset.state='stop'};
+ el('summary').replaceChildren();el('preview').textContent='{}';el('copy').disabled=true;
+ if(!el('input').value.trim())return stop(t('等待回调 JSON','Waiting for JSON'));
+ try{
+  const input=JSON.parse(el('input').value);
+  const data=input?.body??input;
+  if(!data||Array.isArray(data)||typeof data!=='object')throw Error();
+  const add=(title,value)=>{const a=document.createElement('dt'),b=document.createElement('dd');a.textContent=title;b.textContent=value;el('summary').append(a,b)};
+  add(t('事件类型','Event type'),data.is_test?t('测试','Test'):data.type===1?t('文字','Text'):data.type===3?t('图片','Image'):t('其他','Other'));
+  add(t('来源','Source'),data.is_group?t('群聊','Group'):t('非群聊','Not a group'));
+  if(data.is_test)return stop(t('跳过测试回调','Skipped test callback'));
+  if(data.is_self!==false||data.is_group!==true||typeof data.roomid!=='string'||!data.roomid.endsWith('@chatroom')||data.type!==1||typeof data.content!=='string')return stop(t('仅匹配他人发来的群文字消息','Only incoming group text is eligible'));
+  if(typeof data.id!=='string'||!/^\d{1,24}$/.test(data.id))return stop(t('请使用字符串格式的消息编号','Use a string for the numeric message ID'));
+  const norm=x=>x.normalize('NFKC').toLowerCase();
+  const text=norm(data.content),match=el('keys').value.split(/[,，]/).map(x=>x.trim()).find(x=>x&&text.includes(norm(x)));
+  if(!match)return stop(t('未命中关键词','No matching keyword'));
+  el('result').dataset.state='ok';el('result').textContent=t('命中关键词 · ','Matched · ')+match;
+  el('preview').textContent=JSON.stringify({receiver:'filehelper',message:'WeChat · Group keyword matched: '+match+'\nOpen the source group to review.',requestId:'keyword-'+data.id},null,2);el('copy').disabled=false;
+ }catch{stop(t('请输入合法的 JSON 对象','Enter a valid JSON object'))}
+}
+function loadSample(){el('input').value=JSON.stringify(samples[el('sample').selectedIndex],null,2);render()}
+el('lang').onclick=()=>{en=!en;show()};
+el('reset').onclick=()=>{el('input').value='';el('keys').value='';el('sample').selectedIndex=-1;render()};
+el('sample').onchange=loadSample;
+el('input').oninput=()=>{el('sample').selectedIndex=-1;render()};el('keys').oninput=render;
+el('copy').onclick=async()=>{try{await navigator.clipboard.writeText(el('preview').textContent);el('copy').textContent=t('已复制','Copied')}catch{const r=document.createRange();r.selectNodeContents(el('preview'));window.getSelection().removeAllRanges();window.getSelection().addRange(r);el('copy').textContent=t('请手动复制','Copy selection')}};
+show();el('sample').selectedIndex=0;loadSample();
+</script>
+</html>

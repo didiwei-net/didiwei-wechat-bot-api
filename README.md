@@ -17,11 +17,25 @@
 
 这里提供滴滴微官方维护的接入示例。开源范围为本仓库的示例与文档。线上调用需要运行滴滴微客户端，并为当前微信账号开通 API 权限。
 
+### 直接导入 Postman 和 n8n
+
+点开文件，选 **Download raw file** 下载。n8n 里选择 **Import from File**，保留 `live=false`，点 **Execute workflow** 看预览。版本通知会读取 GitHub 公开数据，另两个模板自带模拟事件。手动预览不会给微信发消息。
+
+| 资源 | 第一次可以这样试 |
+| --- | --- |
+| [Postman 接口集合](Didiwei-WeChat.postman_collection.json) | 导入私有工作区，本地环境变量 `apiToken` 只填令牌。先查询微信状态。写操作要按每个请求中的说明单独设置 `confirmAction`，用完清空。 |
+| [n8n · GitHub 版本通知](release-to-wechat.n8n.json) | 手动运行查看最新稳定版。每天检查最近 30 条发布，筛选 24 小时内的新稳定版。 |
+| [n8n · 微信群关键词提醒](keyword-to-wechat.n8n.json) | 指定授权群，命中后只提醒关键词，不转发原文。 |
+| [n8n · 服务器告警](alertmanager-to-wechat.n8n.json) | 从 Alertmanager 的一批告警中筛出严重且未恢复的事件，按指纹去重。 |
+| [离线 Webhook 调试台](WeChat-Webhook-Lab.html) | 下载原始 HTML 并用浏览器打开，粘贴脱敏回调，检查群消息匹配结果。工具不请求任何接口。 |
+
+**正式使用前**，在 n8n 发送节点选择 HTTP Header Auth，名称填 `Authorization`，值填 `Bearer YOUR_TOKEN`，先用文件传输助手 `filehelper`。每个 Webhook 都要换成自己生成的私密随机路径。群消息回调没有签名校验，请在网关限制来源。告警入口要另配独立的 Header Auth。核对接收人及授权后才能打开设置节点的 `live` 并发布。收到 Webhook 和微信投递成功是两步，重试前先查单。
+
 | 从这里开始 | 可以验证什么 | 运行环境 |
 | --- | --- | --- |
 | [send.mjs](send.mjs) | 连接状态、发送文字、按请求编号或任务编号查结果 | Node.js 20+ |
 | [inbox.py](inbox.py) | 读取收件缓存、按游标续读、检测消息缺口 | Python 3.10+ |
-| [接口速查](#19-个公开接口) | 19 个操作的请求方法、参数和返回值 | 任意 HTTP 客户端 |
+| [接口速查](#20-个公开接口) | 20 个操作的请求方法、参数和返回值 | 任意 HTTP 客户端 |
 
 ## 先在本地预览
 
@@ -117,7 +131,7 @@ python3 inbox.py --read --after CURSOR
 
 确认测试成功后，开启「消息接收」和「启用回调」并保存。正式推送不带 `is_test`，也不会推送自己发出的消息。可读取 `id`、`sender`、`roomid`、`type`、`content` 和 `is_at`。按当前微信和消息编号去重，避免在日志中记录消息正文。
 
-## 19 个公开接口
+## 20 个公开接口
 
 基础地址为 `https://api.didiwei.net`。点击接口查看参数和完整响应。普通 JSON 响应先检查 HTTP 状态和 `code`，成功时 `code=0`。发送任务还需检查 `data.status`。
 
@@ -137,6 +151,7 @@ python3 inbox.py --read --after CURSOR
 | 附件状态 | [`GET /api/messages/attachment/status`](https://didiwei.net/docs/prepareHistoryAttachment) | 用历史消息的 `ref` 检查原件是否就绪、等待下载或不可用。 |
 | 附件下载 | [`GET /api/messages/attachment`](https://didiwei.net/docs/downloadHistoryAttachment) | 就绪后返回图片或文件的二进制内容。`202` 和 `410` 返回 JSON。 |
 | 分块读取 | [`GET /api/messages/attachment/chunk`](https://didiwei.net/docs/readHistoryAttachmentChunk) | 用 `transfer` 和 `offset` 顺序读取数据，完整校验后再保存。 |
+| 附件直传 | [`POST /api/messages/attachment/push`](https://didiwei.net/docs/pushAttachmentDirect) | 提供附件引用和经授权的公网上传地址，由客户端直传。 |
 | 功能开关 | [`PATCH /api/robots/{id}/config`](https://didiwei.net/docs/patch_api_robots_id_config) | 按需设置远程发送 `remoteSend`、消息接收 `listen` 和自动转发 `forwarding`。 |
 | 查询转发规则 | [`GET /api/rules`](https://didiwei.net/docs/get_api_rules) | 传 `robotId` 读取当前微信的规则列表。 |
 | 新增转发规则 | [`POST /api/rules`](https://didiwei.net/docs/post_api_rules) | 指定来源、目标、消息类型、关键词和转发方式。 |

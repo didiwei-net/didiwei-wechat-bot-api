@@ -1,0 +1,368 @@
+{
+  "name": "Route WeChat group keyword alerts without copying chat text",
+  "nodes": [
+    {
+      "id": "64112b0e-92f7-443b-8982-570f938ad67b",
+      "name": "Workflow setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -700,
+        -280
+      ],
+      "parameters": {
+        "width": 560,
+        "height": 850,
+        "color": 1,
+        "content": "### How it works\nAn incoming Didiwei callback is matched against one authorized group and a comma-separated keyword list. Test events, images, self messages and other rooms are dropped. Only the configured keyword reaches the receiver. The original sender and message stay out of the notification. An incoming ID helps deduplicate retries.\n\n### Setup\nRun the built-in sample first. Set sourceRoom to the enabled group ID, keywords to your list, and receiver to a different destination. Replace the webhook path with a private random value. Protect it at your gateway, restrict execution retention and register its production HTTPS URL under Message callback. The callback has no signature verification here. Enable message reception and callbacks only for authorized conversations. Test callbacks stop before dispatch.\n\nLive mode requires a signed-in WeChat desktop client with [Didiwei API access](https://didiwei.net/docs?ddw=urxtKVoGe9ZV) and remote sending enabled. Connect HTTP Header Auth to **Send to WeChat** with header `Authorization` and value `Bearer YOUR_TOKEN`. Never paste the token in a node. Keep live off until the preview looks right. Start with filehelper. Set live to true and publish to enable production sends. Check pending or unknown jobs before retrying."
+      }
+    },
+    {
+      "id": "6eb49746-ea3f-4de9-b7e4-7ebd0902bcc0",
+      "name": "Preview without sending",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        240
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "876aa4f5-d598-4e76-a791-768c0f718229",
+      "name": "Choose group and keywords",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        490,
+        80
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "54526b33-7e6f-461b-96ac-266c17a88a88",
+              "name": "sourceRoom",
+              "value": "demo@chatroom",
+              "type": "string"
+            },
+            {
+              "id": "4a507694-b399-4c4a-929a-c7288331335b",
+              "name": "keywords",
+              "value": "urgent,订单异常",
+              "type": "string"
+            },
+            {
+              "id": "60c0f012-87a3-4e63-b114-5bb8e43fb433",
+              "name": "receiver",
+              "value": "filehelper",
+              "type": "string"
+            },
+            {
+              "id": "fc82a345-5cfe-4e90-9cc3-b4fa6a0ec0d0",
+              "name": "live",
+              "value": false,
+              "type": "boolean"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "e7054171-2a35-4775-93e5-a2eb0848f016",
+      "name": "Receive WeChat callbacks",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        -80
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "0f8d0787-920b-407a-a42f-ad1207e06b5d",
+        "authentication": "none",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "webhookId": "c7026942-eba6-4950-b93f-bd6606701201"
+    },
+    {
+      "id": "11c72112-0bc0-4327-8631-b6847b25a8ca",
+      "name": "Build a local example",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        235,
+        240
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return [{ json: { body: {\n  \"id\": \"1234567890123456789\",\n  \"roomid\": \"demo@chatroom\",\n  \"type\": 1,\n  \"content\": \"Urgent: review this order\",\n  \"is_group\": true,\n  \"is_self\": false\n} } }];"
+      }
+    },
+    {
+      "id": "0b3d1d3c-e262-47c7-8135-3fe1d1bef817",
+      "name": "Input instructions",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -70,
+        -255
+      ],
+      "parameters": {
+        "width": 765,
+        "height": 700,
+        "color": 7,
+        "content": "### 1 · Choose one input\nUse the manual trigger for sample data. External senders use the webhook. The immediate HTTP response confirms receipt only."
+      }
+    },
+    {
+      "id": "e9fe4568-779f-429e-9154-ac6d1513cb57",
+      "name": "Filter group text and hide message content",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        840,
+        80
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const {body,sourceRoom,keywords,receiver,live}=$input.first().json;\nif(!body || body.is_test || body.is_self!==false || body.is_group!==true || body.type!==1) return [];\nif (body.roomid!==sourceRoom || !sourceRoom.endsWith('@chatroom') || receiver===sourceRoom) return [];\nif(typeof body.content!=='string'||typeof body.id!=='string'||!/^\\d{1,24}$/.test(body.id))return [];\nconst normalize=s=>s.normalize('NFKC').toLowerCase();\nconst content=normalize(body.content);\nconst word=keywords.split(',').map(w=>w.trim()).find(w=>w&&content.includes(normalize(w)));\nif(!word)return [];\nconst manual=$execution.mode==='manual';\nif(!manual && sourceRoom==='demo@chatroom')return [];\nreturn [{json:{receiver,live:live===true&&!manual,message:'WeChat · Group keyword matched: '+word+'\\nOpen the source group to review.',requestId:'keyword-'+body.id}}];"
+      }
+    },
+    {
+      "id": "43a243e4-aac4-43f9-817f-d1c3f3d9606a",
+      "name": "Allow live delivery?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1060,
+        80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "8db3af45-491e-49fe-bee4-284963e6482b",
+              "leftValue": "={{ $json.live }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "de1f44a6-b367-40a9-aac4-8b9cb9dc1d2b",
+      "name": "Inspect preview only",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1300,
+        245
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c02afa51-e4a8-4110-9a66-785c9602ab4b",
+              "name": "receiver",
+              "value": "={{ $json.receiver }}",
+              "type": "string"
+            },
+            {
+              "id": "3ca6dda4-1111-4ea7-9ad4-b38461e03aec",
+              "name": "message",
+              "value": "={{ $json.message }}",
+              "type": "string"
+            },
+            {
+              "id": "7c625772-5365-497f-ad88-adba362c0a27",
+              "name": "requestId",
+              "value": "={{ $json.requestId }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "5641e0b1-0c1b-4b60-a110-5abd985f6c77",
+      "name": "Send to WeChat",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1640,
+        20
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.didiwei.net/api/messages/send",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ { receiver: $json.receiver, message: $json.message, requestId: $json.requestId } }}",
+        "options": {
+          "timeout": 20000
+        }
+      }
+    },
+    {
+      "id": "34d37b1a-96a5-454d-a8ef-d15a91fe2947",
+      "name": "Check delivery status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1890,
+        20
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return $input.all().map(({json:r})=>{\n  const status=r.data?.status;\n  if (r.code!==0||!['pending','delivered','unknown','failed'].includes(status)) throw Error('Unexpected response. Inspect the job before retrying.');\n  if(status==='failed')throw Error('Send failed. Check job '+r.data.id);\n  return {json:{jobId:r.data.id,status,next:status==='delivered'?'Delivered':'Check GET /api/jobs/{id} before retrying'}};\n});"
+      }
+    },
+    {
+      "id": "cea1ee06-23b8-4424-9220-3ec0987397d5",
+      "name": "Filter instructions",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        760,
+        -255
+      ],
+      "parameters": {
+        "width": 740,
+        "height": 700,
+        "color": 7,
+        "content": "### 2 · Inspect the preview\nManual runs never send. No output means the event did not match. Confirm the destination and content, then enable live mode only in the settings node."
+      }
+    },
+    {
+      "id": "51df87ce-4673-4b4e-a787-c006180b899e",
+      "name": "Delivery instructions",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1560,
+        -255
+      ],
+      "parameters": {
+        "width": 550,
+        "height": 700,
+        "color": 7,
+        "content": "### 3 · Check delivery\nConnect the outgoing Header Auth credential. Only delivered means confirmed delivery. Inspect the job ID before retrying with the same request ID."
+      }
+    }
+  ],
+  "connections": {
+    "Preview without sending": {
+      "main": [
+        [
+          {
+            "node": "Build a local example",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build a local example": {
+      "main": [
+        [
+          {
+            "node": "Choose group and keywords",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receive WeChat callbacks": {
+      "main": [
+        [
+          {
+            "node": "Choose group and keywords",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Choose group and keywords": {
+      "main": [
+        [
+          {
+            "node": "Filter group text and hide message content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter group text and hide message content": {
+      "main": [
+        [
+          {
+            "node": "Allow live delivery?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Allow live delivery?": {
+      "main": [
+        [
+          {
+            "node": "Send to WeChat",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Inspect preview only",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send to WeChat": {
+      "main": [
+        [
+          {
+            "node": "Check delivery status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  }
+}

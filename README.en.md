@@ -6,11 +6,25 @@ Didiwei connects a signed-in WeChat client on Windows to an HTTP API. You can se
 
 This is the official Didiwei integration demo. The examples and documentation here are open source. Live requests require a running Didiwei client and API access for the current WeChat account.
 
+### Try the API without writing an integration
+
+Download the JSON with **Download raw file**. Import each workflow in n8n with **Import from File**. Leave **live** off and choose **Execute workflow**. The GitHub example reads public releases. The other two include local examples. Manual previews never send a WeChat message.
+
+| Resource | What to try |
+| --- | --- |
+| [Postman collection](Didiwei-WeChat.postman_collection.json) | Import into a private workspace. Set an unshared local `apiToken` without the Bearer prefix. Start with **Check WeChat status**. Each write needs its own local `confirmAction` as explained inside that request. |
+| [n8n · GitHub releases](release-to-wechat.n8n.json) | Preview the newest stable tag. A daily check selects stable releases published in the previous 24 hours from the first 30 entries. |
+| [n8n · Group keywords](keyword-to-wechat.n8n.json) | Match an approved group, then send the matched keyword without forwarding the message text. |
+| [n8n · Alertmanager](alertmanager-to-wechat.n8n.json) | Send one WeChat notification per unique critical firing alert in a batch. |
+| [Offline Webhook Lab](WeChat-Webhook-Lab.html) | Save the raw HTML file and open it locally. Paste a redacted callback to check keyword matching. The page makes no API calls. |
+
+**Before live use** — For the outgoing HTTP Header Auth credential, set the name to `Authorization` and the value to `Bearer YOUR_TOKEN`. Start with `filehelper`. Use a new, private path for every webhook. The group callback has no signature check. Restrict it at your gateway and never reuse a published URL. Use a separate incoming Header Auth credential for Alertmanager. Turn on **live** in the settings node only after checking your authorized destination, then publish. A webhook acknowledgment does not confirm WeChat delivery. Check the job status before retrying.
+
 | Start here | What you can check | Requirements |
 | --- | --- | --- |
 | [send.mjs](send.mjs) | Connection status, text delivery and job lookup | Node.js 20+ |
 | [inbox.py](inbox.py) | Incoming messages, pagination and gaps in the cache | Python 3.10+ |
-| [API index](#19-public-operations) | Methods, parameters and responses for 19 operations | Any HTTP client |
+| [API index](#20-public-operations) | Methods, parameters and responses for 20 operations | Any HTTP client |
 
 ## Preview locally
 
@@ -106,7 +120,7 @@ Select the target account in the dashboard. Open **我的配置 → 消息回调
 
 Enable **消息接收** and **启用回调**, then save. Live events omit `is_test` and exclude messages you sent. Read `id`, `sender`, `roomid`, `type`, `content` and `is_at`. Deduplicate by receiving account and message ID. Keep message bodies out of logs.
 
-## 19 public operations
+## 20 public operations
 
 The base URL is `https://api.didiwei.net`. Each link opens a detailed endpoint reference. For JSON responses, check both the HTTP status and `code`. A successful request has `code=0`. For jobs, also inspect `data.status`.
 
@@ -126,6 +140,7 @@ The base URL is `https://api.didiwei.net`. Each link opens a detailed endpoint r
 | Attachment status | [`GET /api/messages/attachment/status`](https://didiwei.net/docs/prepareHistoryAttachment) | Use `ref` to check whether an attachment is ready, pending or unavailable. |
 | Download | [`GET /api/messages/attachment`](https://didiwei.net/docs/downloadHistoryAttachment) | Read image or file bytes when ready. HTTP `202` and `410` return JSON. |
 | Chunks | [`GET /api/messages/attachment/chunk`](https://didiwei.net/docs/readHistoryAttachmentChunk) | Read sequentially with `transfer` and `offset`. Verify the complete file before saving. |
+| Direct upload | [`POST /api/messages/attachment/push`](https://didiwei.net/docs/pushAttachmentDirect) | Send an attachment from the client to an authorized public upload endpoint using a reference and a destination URL. |
 | Settings | [`PATCH /api/robots/{id}/config`](https://didiwei.net/docs/patch_api_robots_id_config) | Update `remoteSend`, `listen` or `forwarding`. |
 | List rules | [`GET /api/rules`](https://didiwei.net/docs/get_api_rules) | Read forwarding rules for the given `robotId`. |
 | Create rule | [`POST /api/rules`](https://didiwei.net/docs/post_api_rules) | Configure sources, targets, message types, keywords and forwarding mode. |

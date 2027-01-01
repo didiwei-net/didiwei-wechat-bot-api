@@ -1,0 +1,356 @@
+{
+  "name": "Send critical Prometheus Alertmanager incidents to WeChat",
+  "nodes": [
+    {
+      "id": "64f0d749-a511-489c-ba07-974f7c038a21",
+      "name": "Workflow setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -700,
+        -280
+      ],
+      "parameters": {
+        "width": 560,
+        "height": 850,
+        "color": 1,
+        "content": "### How it works\nReceive grouped webhook events from Prometheus Alertmanager. Only firing alerts labeled severity=critical pass. Each distinct fingerprint results in a short message containing the service, alert name and UTC start time. The workflow ignores recovery events and omits annotations, URLs and full payloads. Grouped duplicates are collapsed before delivery.\n\n### Setup\nRun the local sample first. Expect one preview for a critical alert. Set the receiver. Configure a separate inbound Header Auth credential on the webhook and send the same header from Alertmanager. Use its production HTTPS URL in webhook_configs. Pick a private path, restrict the sender and keep the incoming secret separate from the outgoing credential.\n\nLive mode requires a signed-in WeChat desktop client with [Didiwei API access](https://didiwei.net/guide?ddw=z99drwtp1v2T) and remote sending enabled. Connect HTTP Header Auth to **Send to WeChat** with header `Authorization` and value `Bearer YOUR_TOKEN`. Never paste the token in a node. Keep live off until the preview looks right. Start with filehelper. Set live to true and publish to enable production sends. Check pending or unknown jobs before retrying."
+      }
+    },
+    {
+      "id": "ae651182-3f3e-4afc-9626-e1aea55df12a",
+      "name": "Preview without sending",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        240
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "97284b1f-65eb-46f1-89b1-9f4afec15a4c",
+      "name": "Choose incident destination",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        490,
+        80
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "aa770ed8-2412-4cbb-a8a3-ff24a7482107",
+              "name": "receiver",
+              "value": "filehelper",
+              "type": "string"
+            },
+            {
+              "id": "efddec25-4e61-4224-bf5f-1d072bc390b1",
+              "name": "live",
+              "value": false,
+              "type": "boolean"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "85fedf1d-ff35-4ac4-a44d-38ade9df0ee6",
+      "name": "Receive Alertmanager events",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        -80
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "01db8b96-3472-48c8-b8da-fdbe3598bfd7",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "webhookId": "e69cee52-447a-4b4c-a4e8-e180feba1904"
+    },
+    {
+      "id": "6d8d9a3b-bb4b-403a-b769-125d998b69fa",
+      "name": "Build a local example",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        235,
+        240
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return [{ json: { body: {\n  \"alerts\": [\n    {\n      \"status\": \"firing\",\n      \"labels\": {\n        \"alertname\": \"HighLatency\",\n        \"service\": \"checkout\",\n        \"severity\": \"critical\"\n      },\n      \"fingerprint\": \"a011ce90\",\n      \"startsAt\": \"2026-01-01T10:00:00Z\"\n    },\n    {\n      \"status\": \"resolved\",\n      \"labels\": {\n        \"severity\": \"critical\"\n      }\n    }\n  ]\n} } }];"
+      }
+    },
+    {
+      "id": "5cbe1330-b3cd-476f-89a3-f1fa9dbf4dc0",
+      "name": "Input instructions",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -70,
+        -255
+      ],
+      "parameters": {
+        "width": 765,
+        "height": 700,
+        "color": 7,
+        "content": "### 1 · Choose one input\nUse the manual trigger for sample data. External senders use the webhook. The immediate HTTP response confirms receipt only."
+      }
+    },
+    {
+      "id": "b1500969-36d5-4925-a80c-0ca66d69065b",
+      "name": "Drop resolved alerts and deduplicate fingerprints",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        840,
+        80
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const {body,live,receiver}=$input.first().json;\nif (!body||!Array.isArray(body.alerts)) return [];\nconst results=[], seen=new Set();\nfor (const a of body.alerts) {\n  if(a?.status!=='firing'||a.labels?.severity!=='critical')continue;\n  const name=a.labels?.alertname;\n  if(typeof name!=='string'||!name||typeof a.fingerprint!=='string'||!/^[a-f0-9]{8,64}$/i.test(a.fingerprint)) continue;\n  const start=Date.parse(a.startsAt);\n  if(!Number.isFinite(start)||seen.has(a.fingerprint))continue;\n  seen.add(a.fingerprint);\n  const service=String(a.labels?.service||'service').slice(0,50).replace(/[\\r\\n]/g,' ');\n  const message='CRITICAL · '+service+'\\n'+name.replace(/[\\r\\n]/g,' ').slice(0,90)+'\\n'+new Date(start).toISOString();\n  results.push({json:{receiver,live:live===true&&$execution.mode!=='manual',message,requestId:'alert-'+a.fingerprint+'-'+start}});\n}\nreturn results;"
+      }
+    },
+    {
+      "id": "014c82b3-fabc-4f4e-9973-639d94b6066e",
+      "name": "Allow live delivery?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1060,
+        80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c70f94c0-d63e-4361-a767-0abace942652",
+              "leftValue": "={{ $json.live }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "53f4428b-9e74-445f-ada9-6166601983ac",
+      "name": "Inspect preview only",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1300,
+        245
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "2fc02599-59c1-4496-bdd6-f166aa4eaeba",
+              "name": "receiver",
+              "value": "={{ $json.receiver }}",
+              "type": "string"
+            },
+            {
+              "id": "719981cc-de96-4d2b-beae-edbe57cadb4d",
+              "name": "message",
+              "value": "={{ $json.message }}",
+              "type": "string"
+            },
+            {
+              "id": "6a077c95-37f5-4d69-b084-fd9c52d0d948",
+              "name": "requestId",
+              "value": "={{ $json.requestId }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "734c90a5-8a72-400d-be1e-7a2cb1dbf5d9",
+      "name": "Send to WeChat",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1640,
+        20
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.didiwei.net/api/messages/send",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ { receiver: $json.receiver, message: $json.message, requestId: $json.requestId } }}",
+        "options": {
+          "timeout": 20000
+        }
+      }
+    },
+    {
+      "id": "b77bd7db-792f-4e9d-8b61-d3fc1cefda0f",
+      "name": "Check delivery status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1890,
+        20
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return $input.all().map(({json:r})=>{\n  const status=r.data?.status;\n  if (r.code!==0||!['pending','delivered','unknown','failed'].includes(status)) throw Error('Unexpected response. Inspect the job before retrying.');\n  if(status==='failed')throw Error('Send failed. Check job '+r.data.id);\n  return {json:{jobId:r.data.id,status,next:status==='delivered'?'Delivered':'Check GET /api/jobs/{id} before retrying'}};\n});"
+      }
+    },
+    {
+      "id": "1fbae16b-d2b9-4fd0-a795-5b5ad6a38a2a",
+      "name": "Filter instructions",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        760,
+        -255
+      ],
+      "parameters": {
+        "width": 740,
+        "height": 700,
+        "color": 7,
+        "content": "### 2 · Inspect the preview\nManual runs never send. No output means the event did not match. Confirm the destination and content, then enable live mode only in the settings node."
+      }
+    },
+    {
+      "id": "474eb001-6c47-4a53-964c-e497f2562070",
+      "name": "Delivery instructions",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1560,
+        -255
+      ],
+      "parameters": {
+        "width": 550,
+        "height": 700,
+        "color": 7,
+        "content": "### 3 · Check delivery\nConnect the outgoing Header Auth credential. Only delivered means confirmed delivery. Inspect the job ID before retrying with the same request ID."
+      }
+    }
+  ],
+  "connections": {
+    "Preview without sending": {
+      "main": [
+        [
+          {
+            "node": "Build a local example",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build a local example": {
+      "main": [
+        [
+          {
+            "node": "Choose incident destination",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receive Alertmanager events": {
+      "main": [
+        [
+          {
+            "node": "Choose incident destination",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Choose incident destination": {
+      "main": [
+        [
+          {
+            "node": "Drop resolved alerts and deduplicate fingerprints",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Drop resolved alerts and deduplicate fingerprints": {
+      "main": [
+        [
+          {
+            "node": "Allow live delivery?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Allow live delivery?": {
+      "main": [
+        [
+          {
+            "node": "Send to WeChat",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Inspect preview only",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send to WeChat": {
+      "main": [
+        [
+          {
+            "node": "Check delivery status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  }
+}

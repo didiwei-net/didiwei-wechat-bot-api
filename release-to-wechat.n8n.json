@@ -1,0 +1,381 @@
+{
+  "name": "Send new GitHub releases to WeChat with Didiwei",
+  "nodes": [
+    {
+      "id": "d9328117-0800-4c07-aad3-6dd7364ec6d8",
+      "name": "Workflow setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -700,
+        -280
+      ],
+      "parameters": {
+        "width": 560,
+        "height": 850,
+        "color": 1,
+        "content": "### How it works\nEvery day this workflow reads the latest 30 public GitHub releases for one repository. It skips drafts, pre-releases and releases older than 24 hours, then builds one notification per release. The GitHub release ID is reused when a delivery is retried. A manual run previews only the latest stable version, even when it is older than a day.\n\n### Setup\nSet repository to owner/name and choose your receiver. Run manually with the public example first. Inspect the release URL and tag. If there are no stable releases in that page of results, the filter stops. Check the daily trigger time and the workflow timezone. No GitHub credentials are required for public repositories.\n\nLive mode requires a signed-in WeChat desktop client with [Didiwei API access](https://didiwei.net/guide?ddw=vvJw8F1dr0zy) and remote sending enabled. Connect HTTP Header Auth to **Send to WeChat** with header `Authorization` and value `Bearer YOUR_TOKEN`. Never paste the token in a node. Keep live off until the preview looks right. Start with filehelper. Set live to true and publish to enable production sends. Check pending or unknown jobs before retrying."
+      }
+    },
+    {
+      "id": "c0be21fc-337a-4d38-a530-6f3ffce88f18",
+      "name": "Preview without sending",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        240
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "56fbb5db-4d7d-482d-946c-671989ba705f",
+      "name": "Choose repository and destination",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        235,
+        80
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b65696d9-89a2-4f5d-89e2-117996b20c55",
+              "name": "repository",
+              "value": "n8n-io/n8n",
+              "type": "string"
+            },
+            {
+              "id": "7c34041b-047d-450a-b7ba-a4544dec326d",
+              "name": "receiver",
+              "value": "filehelper",
+              "type": "string"
+            },
+            {
+              "id": "36cd1908-a672-4c69-a3fa-ef5c4a480778",
+              "name": "live",
+              "value": false,
+              "type": "boolean"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "4e7bb23c-d176-4fb1-b856-47b7db276f80",
+      "name": "Check every morning",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        -80
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 9,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "d2f925d0-ebc0-42e9-9705-6445de710922",
+      "name": "Read public GitHub releases",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        490,
+        80
+      ],
+      "parameters": {
+        "url": "={{ 'https://api.github.com/repos/' + $json.repository.split('/').map(part => encodeURIComponent(part)).join('/') + '/releases?per_page=30' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "User-Agent",
+              "value": "n8n-release-notifier"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 12000
+        }
+      }
+    },
+    {
+      "id": "27983afe-9554-4eb7-b2f5-c106b192baf8",
+      "name": "Input instructions",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -70,
+        -255
+      ],
+      "parameters": {
+        "width": 765,
+        "height": 700,
+        "color": 7,
+        "content": "### 1 · Read a public repository\nLeave live off to inspect the latest stable release. The scheduled path checks a rolling day."
+      }
+    },
+    {
+      "id": "2abd210d-d43b-4e15-bbf3-32d536c289de",
+      "name": "Keep recent stable releases",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        840,
+        80
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const config=$('Choose repository and destination').first().json;\nconst repo=config.repository;\nif(!/^[a-z0-9_.-]+\\/[a-z0-9_.-]+$/i.test(repo)) throw Error('Use owner/repository.');\nconst manual=$execution.mode==='manual';\nconst seen=new Set();\nconst results=[];\nfor (const {json:r} of $input.all()) {\n  if (r.draft!==false || r.prerelease!==false || !Number.isSafeInteger(r.id) || seen.has(r.id)) continue;\n  const age=Date.now()-Date.parse(r.published_at);\n  if(!Number.isFinite(age)||age<0||(!manual&&age>=86400000)) continue;\n  const expected='https://github.com/'+repo+'/releases/tag/';\n  if(typeof r.html_url!=='string'||!r.html_url.toLowerCase().startsWith(expected.toLowerCase())) continue;\n  if(typeof r.tag_name!=='string'||!r.tag_name) continue;\n  seen.add(r.id);\n  const tag=r.tag_name.replace(/[\\r\\n]/g,' ').slice(0,110);\n  results.push({json:{live:config.live===true&&!manual,receiver:config.receiver,message:repo+' · '+tag+'\\n'+r.html_url,requestId:'release-'+r.id}});\n  if(manual) break;\n}\nreturn results;"
+      }
+    },
+    {
+      "id": "f5d375b0-9ebe-4790-8d4b-6289aecb74ca",
+      "name": "Allow live delivery?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1060,
+        80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b887dd8a-23be-4c6e-aaa0-21abe4c434ec",
+              "leftValue": "={{ $json.live }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a4f10635-ece8-456e-9f53-e4a3b73d03c1",
+      "name": "Inspect preview only",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1300,
+        245
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "8986b794-7bca-46c8-a197-269354cf44f2",
+              "name": "receiver",
+              "value": "={{ $json.receiver }}",
+              "type": "string"
+            },
+            {
+              "id": "fe82029b-a4f2-4dd7-b906-44448ce590dd",
+              "name": "message",
+              "value": "={{ $json.message }}",
+              "type": "string"
+            },
+            {
+              "id": "efb7f87f-af66-484a-9f9e-0f852ff1f824",
+              "name": "requestId",
+              "value": "={{ $json.requestId }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "1fcc815e-3892-4931-be52-c4dd49776d50",
+      "name": "Send to WeChat",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1640,
+        20
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.didiwei.net/api/messages/send",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ { receiver: $json.receiver, message: $json.message, requestId: $json.requestId } }}",
+        "options": {
+          "timeout": 20000
+        }
+      }
+    },
+    {
+      "id": "5c7539c5-b6c1-43e0-9a96-f5bf90eba065",
+      "name": "Check delivery status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1890,
+        20
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return $input.all().map(({json:r})=>{\n  const status=r.data?.status;\n  if (r.code!==0||!['pending','delivered','unknown','failed'].includes(status)) throw Error('Unexpected response. Inspect the job before retrying.');\n  if(status==='failed')throw Error('Send failed. Check job '+r.data.id);\n  return {json:{jobId:r.data.id,status,next:status==='delivered'?'Delivered':'Check GET /api/jobs/{id} before retrying'}};\n});"
+      }
+    },
+    {
+      "id": "90a5bfdb-78a3-4cce-912f-7bdfb1a952f9",
+      "name": "Filter instructions",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        760,
+        -255
+      ],
+      "parameters": {
+        "width": 740,
+        "height": 700,
+        "color": 7,
+        "content": "### 2 · Inspect the preview\nManual runs never send. No output means the event did not match. Confirm the destination and content, then enable live mode only in the settings node."
+      }
+    },
+    {
+      "id": "8ec09821-c273-4203-8e5d-c92fb5934d46",
+      "name": "Delivery instructions",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1560,
+        -255
+      ],
+      "parameters": {
+        "width": 550,
+        "height": 700,
+        "color": 7,
+        "content": "### 3 · Check delivery\nConnect the outgoing Header Auth credential. Only delivered means confirmed delivery. Inspect the job ID before retrying with the same request ID."
+      }
+    }
+  ],
+  "connections": {
+    "Preview without sending": {
+      "main": [
+        [
+          {
+            "node": "Choose repository and destination",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check every morning": {
+      "main": [
+        [
+          {
+            "node": "Choose repository and destination",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Choose repository and destination": {
+      "main": [
+        [
+          {
+            "node": "Read public GitHub releases",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read public GitHub releases": {
+      "main": [
+        [
+          {
+            "node": "Keep recent stable releases",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep recent stable releases": {
+      "main": [
+        [
+          {
+            "node": "Allow live delivery?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Allow live delivery?": {
+      "main": [
+        [
+          {
+            "node": "Send to WeChat",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Inspect preview only",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send to WeChat": {
+      "main": [
+        [
+          {
+            "node": "Check delivery status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  }
+}
